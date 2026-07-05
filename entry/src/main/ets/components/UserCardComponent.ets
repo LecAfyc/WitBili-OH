@@ -25,7 +25,7 @@ export struct UserCardComponent {
 
   toThumb(url: string): string {
     if (url.indexOf('@') === -1) {
-      return url + '@35w_35h';
+      return url + '@65w_65h';
     }
     return url;
   }
