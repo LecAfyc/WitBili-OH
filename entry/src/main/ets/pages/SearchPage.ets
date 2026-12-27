@@ -1,8 +1,12 @@
 import { LengthMetrics } from "@kit.ArkUI";
 
+import { bgImageByKey, BG_DEFAULT_KEY, fgOnBg, fgSubOnBg } from '../utils/BgUtil';
+
 @Component
 export struct SearchPage {
+  @StorageProp('customBgKey') customBgKey: string = BG_DEFAULT_KEY;
   @Consume('pageStack') pageStack: NavPathStack;
+  
   // ===== 搜索 =====
   @StorageLink('SearchHistory') searchHistoryJson: string = '[]';
   @State searchText: string = '';
@@ -28,7 +32,10 @@ export struct SearchPage {
     .width('100%')
     .hideBackButton(true)
     .hideTitleBar(true)
-    .backgroundImage($r("app.media.oobe"))
+    .backgroundImage(bgImageByKey(this.customBgKey)).backgroundImageSize(ImageSize.Cover)
+    .onReady(() => {
+      this.searchText = '';
+    })
   }
 
   // ==========================
@@ -37,7 +44,7 @@ export struct SearchPage {
     Row() {
       Row() {
         Circle().width(8).height(8).fill('#FB7299')
-        Text('搜索').fontSize(16).fontColor('#EEEEEE')
+        Text('搜索').fontSize(16).fontColor(fgOnBg(this.customBgKey))
           .fontWeight(FontWeight.Medium).margin({ left: 4 })
       }
       .onClick(() => {
@@ -56,7 +63,7 @@ export struct SearchPage {
     Column() {
       // ── 搜索栏 ──
       Row() {
-        TextInput({ placeholder: '点击搜索' })
+        TextInput({ text: this.searchText, placeholder: '点击搜索' })
           .height(42)
           .layoutWeight(1)
           .backgroundColor('#33FFFFFF')
@@ -165,7 +172,7 @@ export struct SearchPage {
           SymbolGlyph($r("sys.symbol.arrow_counterclockwise_clock"))
             .fontSize(35)
             .fontColor(['#777777'])
-          Text('暂无历史')
+          Text('暂无历史').fontColor(fgSubOnBg(this.customBgKey))
             .fontSize(14)
             .fontColor('#666666')
             .margin({ top: 12 })
@@ -206,7 +213,7 @@ export struct SearchPage {
   }
 
   private doSearch(): void {
-    const keyword = this.searchText.trim();
+    const keyword = this.searchText.trim().replace(/\s+/g, '');
     if (!keyword) {
       return;
     }

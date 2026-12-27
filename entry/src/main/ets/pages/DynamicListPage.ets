@@ -1,8 +1,12 @@
 import { DynamicSection } from "../components/DynamicSection";
 
+import { bgImageByKey, BG_DEFAULT_KEY, fgOnBg } from '../utils/BgUtil';
+
 @Component
 export struct DynamicListPage {
+  @StorageProp('customBgKey') customBgKey: string = BG_DEFAULT_KEY;
   @Consume('pageStack') pageStack: NavPathStack;
+  
 
   build() {
     NavDestination() {
@@ -11,7 +15,7 @@ export struct DynamicListPage {
     }
     .height('100%')
     .width('100%')
-    .backgroundImage($r("app.media.oobe"))
+    .backgroundImage(bgImageByKey(this.customBgKey)).backgroundImageSize(ImageSize.Cover)
     .title("QRCodeView")
     .hideBackButton(true)
     .hideTitleBar(true)
@@ -22,7 +26,7 @@ export struct DynamicListPage {
     Row() {
       Row() {
         Circle().width(8).height(8).fill('#FB7299')
-        Text('动态').fontSize(16).fontColor('#EEEEEE')
+        Text('动态').fontSize(16).fontColor(fgOnBg(this.customBgKey))
           .fontWeight(FontWeight.Medium).margin({ left: 4 })
       }
       .onClick(() => {

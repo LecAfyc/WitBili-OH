@@ -4,8 +4,11 @@ import { CommentSection } from '../components/CommentSection';
 import { ArticleCard } from '../model/ContentCard';
 
 
+import { bgImageByKey, BG_DEFAULT_KEY, fgOnBg } from '../utils/BgUtil';
+
 @Component
 export struct ArticleDetailPage {
+  @StorageProp('customBgKey') customBgKey: string = BG_DEFAULT_KEY;
   @Consume('pageStack') pageStack: NavPathStack;
   // ==== 资源定义 ====
   @State pageParam: ArticleCard = new ArticleCard();
@@ -29,7 +32,7 @@ export struct ArticleDetailPage {
 
       Row() {
         Text('<').fontSize(18).fontColor('#FB7299').width(24).textAlign(TextAlign.Center)
-        Text('返回').fontSize(15).fontColor('#EEEEEE').margin({ left: 4 })
+        Text('返回').fontSize(15).fontColor(fgOnBg(this.customBgKey)).margin({ left: 4 })
       }
       .width('30%')
       .position({ x: 80, y: 8 })
@@ -44,7 +47,7 @@ export struct ArticleDetailPage {
     }
     .height('100%')
     .width('100%')
-    .backgroundImage($r("app.media.oobe"))
+    .backgroundImage(bgImageByKey(this.customBgKey)).backgroundImageSize(ImageSize.Cover)
     .hideBackButton(true)
     .hideTitleBar(true)
     .onReady((context: NavDestinationContext) => {

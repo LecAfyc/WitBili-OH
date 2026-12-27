@@ -6,6 +6,7 @@
 import { ApiResponse, formatCount, httpGet } from './CommonApi';
 import { ArticleCard, VideoCard } from '../model/ContentCard';
 import { UserCard } from '../model/UserCard';
+import { BangumiCard } from '../model/Bangumi';
 import { signWBI } from './WbiSign';
 import { decodeHTML } from './CommonApi';
 
@@ -292,6 +293,101 @@ export async function searchArticles(keyword: string, page: number = 1): Promise
 
     // 专栏搜索结果不含作者名，upName 留空
     result.push(new ArticleCard(title, '', formatCount(view), covers, cvid));
+  }
+
+  return result;
+}
+
+// ===== 番剧（PGC）搜索 =====
+
+/**
+ * 搜索番剧 / 国创
+ *
+ * 调用分类搜索接口（search_type=media_bangumi），返回 BangumiCard 数组。
+ * 仅做检索展示，播放权限仍由详情页门禁与服务端 playurl 判定。
+ *
+ * @param keyword 关键词
+ * @param page    页码（从 1 开始）
+ */
+export async function searchBangumi(keyword: string, page: number = 1): Promise<BangumiCard[]> {
+  let kw: string = keyword.trim();
+  if (!kw) {
+    return [];
+  }
+  if (page < 1) {
+    page = 1;
+  }
+
+  console.info('[SearchApi] searchBangumi keyword=' + kw + ' page=' + page);
+
+  let url: string = await buildSignedSearchUrl('media_bangumi', kw, page);
+  let resp: ApiResponse = await httpGet(url, { logTag: '[SearchApi]' });
+
+  if (resp.code !== 0) {
+    console.warn('[SearchApi] 番剧搜索失败: code=' + resp.code + ' msg=' + resp.message);
+    return [];
+  }
+  if (!resp.data) {
+    return [];
+  }
+
+  let d: Record<string, Object> = resp.data as Record<string, Object>;
+  let rawResults: Object[] | undefined = d['result'] as Object[] | undefined;
+  if (!rawResults || rawResults.length === 0) {
+    return [];
+  }
+
+  console.info('[SearchApi] 番剧结果数: ' + rawResults.length);
+
+  let result: BangumiCard[] = [];
+  for (let i: number = 0; i < rawResults.length; i++) {
+    let item: Record<string, Object> = rawResults[i] as Record<string, Object>;
+
+    let seasonId: number = safeNum(item['season_id'], 0);
+    if (seasonId <= 0) {
+      seasonId = safeNum(item['pgc_season_id'], 0);
+    }
+    if (seasonId <= 0) {
+      seasonId = safeNum(item['media_id'], 0);
+    }
+    if (seasonId <= 0) {
+      continue;
+    }
+
+    let title: string = stripEmTags(safeStr(item['org_title'], '') || safeStr(item['title'], ''));
+    let cover: string = safeStr(item['cover'], '');
+    let typeName: string = safeStr(item['season_type_name'], '');
+    let epSize: number = safeNum(item['ep_size'], 0);
+
+    let subtitle: string = typeName;
+    if (epSize > 0) {
+      subtitle = subtitle ? subtitle + ' · ' + epSize + '话' : epSize + '话';
+    }
+
+    // 角标（会员 / 限免等）
+    let badge: string = '';
+    let badgesRaw: Object[] | undefined = item['badges'] as Object[] | undefined;
+    if (badgesRaw && badgesRaw.length > 0) {
+      let firstBadge: Record<string, Object> = badgesRaw[0] as Record<string, Object>;
+      badge = safeStr(firstBadge['text'], '');
+    }
+
+    // 首集 ep_id（仅用于展示，详情页会重新拉取完整单集列表）
+    let epId: number = 0;
+    let epsRaw: Object[] | undefined = item['eps'] as Object[] | undefined;
+    if (epsRaw && epsRaw.length > 0) {
+      let firstEp: Record<string, Object> = epsRaw[0] as Record<string, Object>;
+      epId = safeNum(firstEp['id'], 0);
+    }
+
+    let card: BangumiCard = new BangumiCard();
+    card.seasonId = seasonId;
+    card.epId = epId;
+    card.title = title;
+    card.cover = cover;
+    card.subtitle = subtitle;
+    card.badge = badge;
+    result.push(card);
   }
 
   return result;

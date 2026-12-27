@@ -29,7 +29,7 @@ export struct OobePage {
 
         if (!this.agr) {
           Column() {
-            Text('请仔细阅读用户协议')
+            Text('隐私政策与用户协议')
               .fontSize('18vp')
               .fontColor('#FB7299')
               .fontWeight(FontWeight.Bold)
@@ -38,15 +38,19 @@ export struct OobePage {
               .margin({ bottom: 8, top: 10 })
               .padding({ left: 10, right: 10 })
 
-            Button('查看用户协议')
-              .fontSize('16vp')
-              .fontColor('#ff4c4cf6')
-              .backgroundColor(Color.Transparent)
-              .padding({ top: 4, bottom: 4 })
-              .onClick(() => {
-                this.pageStack.pushPath(
-                  { name: "QrCode", param: "https://test.com/agreement还没写.html" })
-              })
+            // 用二维码替代原来指向占位地址的「查看用户协议」按钮，表盘上直接扫
+            QRCode('https://0o0.site/post/1492')
+              .width(84)
+              .height(84)
+              .color('#000000')
+              .backgroundColor('#FFFFFF')
+              .borderRadius(8)
+
+            Text('扫码阅读隐私政策与用户协议')
+              .fontSize('10vp')
+              .fontColor('#CCCCCC')
+              .margin({ top: 6 })
+              .textAlign(TextAlign.Center)
 
             Button('同意')
               .fontSize('18vp')
@@ -55,7 +59,7 @@ export struct OobePage {
               .backgroundColor('#FB7299')
               .fontColor(Color.White)
               .borderRadius(20)
-              .margin({ top: 12 })
+              .margin({ top: 10 })
               .onClick(() => {
                 this.agr = true;
                 AppStorage.set<boolean>('isAgreementAccepted', true);
@@ -121,7 +125,7 @@ export struct OobePage {
           })
 
           Column() {
-            Text('！极早期版本注意 ！')
+            Text('！二次分发版本注意！')
               .fontSize('18vp')
               .fontColor('#FB7299')
               .fontWeight(FontWeight.Bold)
@@ -130,13 +134,8 @@ export struct OobePage {
               .margin({ bottom: 8 })
               .padding({ left: 10, right: 10 })
 
-            Text('你现在使用的是非常不稳定的测试版本！已知Bug：\n' +
-              '登录过一天就会掉\n' +
-              '部分功能缺失\n' +
-              '永远卡在“正在加载”页面\n' +
-              '动态无法点赞\n' +
-              '以及，一定会有更多...\n' +
-              '你可以向开发者反馈，但不要信息轰炸和直接开喷！')
+            Text('你现在正在使用的是@0o0社区 基枫丹的二次分发版本！\n' +
+              '本版本为二次修改分发，与原作者无关，请谨慎使用。')
               .fontSize('10vp')
               .width('70%')
               .fontColor(Color.White)

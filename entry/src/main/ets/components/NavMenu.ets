@@ -33,6 +33,20 @@ export struct NavMenu {
 
         ArcListItem() {
           Row() {
+            SymbolGlyph($r("sys.symbol.play_fill")).fontSize(20).fontColor(['#FB7299']).width(32)
+            Text('番剧').fontSize(17).fontColor('#EEEEEE').margin({ left: 8 })
+          }
+          .width('80%')
+          .padding({ top: 14, bottom: 14, left: 16 })
+          .borderRadius(10)
+          .backgroundColor('#161616')
+          .onClick(() => {
+            this.navigateTo('BangumiIndex')
+          })
+        }
+
+        ArcListItem() {
+          Row() {
             SymbolGlyph($r("sys.symbol.worldclock")).fontSize(20).fontColor(['#FB7299']).width(32)
             Text('动态').fontSize(17).fontColor('#EEEEEE').margin({ left: 8 })
           }
@@ -133,8 +147,8 @@ export struct NavMenu {
           .borderRadius(10)
           .backgroundColor('#161616')
           .onClick(() => {
-            this.getUIContext().getPromptAction().showToast({ message: "对应功能未完成，给你看图吧" })
-            this.navigateTo('ImageViewer', "https://t.alcy.cc/mp");
+            // 一级页：replacePath 顶替当前层，和「推荐 / 番剧」同一套跳转
+            this.navigateTo('Settings');
           })
         }
 
@@ -148,8 +162,8 @@ export struct NavMenu {
           .borderRadius(10)
           .backgroundColor('#161616')
           .onClick(() => {
-            this.getUIContext().getPromptAction().showToast({ message: "对应功能未完成，给你看图吧" })
-            this.navigateTo('ImageViewer', "https://t.alcy.cc/mp");
+            // 一级页：进「我的缓存」，离线可看
+            this.navigateTo('CacheList');
           })
         }
       }
@@ -166,20 +180,28 @@ export struct NavMenu {
     .hideTitleBar(true)
     .mode(NavDestinationMode.DIALOG)
     .systemTransition(NavigationSystemTransitionType.FADE)
-    .backgroundBlurStyle(BlurStyle.BACKGROUND_THIN)
+    // 不用 backgroundBlurStyle：DIALOG 弹层的背景模糊与祖先容器的圆角裁切叠加会触发原生崩溃
+    .backgroundColor('rgba(18,18,18,0.9)')
   }
 
+  /**
+   * 从菜单跳转。
+   * 推荐 / 番剧 / 动态 / 搜索 / 个人 / 私信 / 设置 / 缓存 都是一级菜单：
+   * 跳过去之后页面栈始终只有一层，左滑 / 返回就是退出应用，和推荐页行为一致，
+   * 也不会出现「某个页面变成二层页面」。
+   * 做法是先把栈收回到当前一级页（只 pop 到 0，不 pop 到空，避免触发退出拦截），
+   * 再用 replacePath 让目标页顶替这一层。
+   */
   private navigateTo(targetPageName: string, param?: Object) {
-    const allPageNames = this.pageStack.getAllPathName();
-    const stackSize = allPageNames.length;
-    if (stackSize <= 1) {
+    if (this.pageStack.size() <= 1) {
       console.warn('[NavMenu] 页面不足，无法执行操作');
       return;
     }
-    const previousPageName = allPageNames[stackSize - 2];
-    this.pageStack.pop();
-    if (previousPageName !== targetPageName) {
-      this.pageStack.replacePathByName(targetPageName, param);
+    this.pageStack.popToIndex(0);
+    const baseName: string = this.pageStack.getAllPathName()[0] || '';
+    if (baseName === targetPageName) {
+      return;
     }
+    this.pageStack.replacePath({ name: targetPageName, param: param }, false);
   }
 }

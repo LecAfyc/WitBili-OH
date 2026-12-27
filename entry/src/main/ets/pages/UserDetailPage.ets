@@ -1,4 +1,4 @@
-import { ArcSwiper, LengthMetrics } from '@kit.ArkUI';
+import { ArcSwiper, LengthMetrics, promptAction } from '@kit.ArkUI';
 import { UserCard, UserDetailCard } from '../model/UserCard';
 import { VideoCard, ArticleCard } from '../model/ContentCard';
 import {
@@ -22,10 +22,15 @@ import { UserCardComponent } from '../components/UserCardComponent';
 import { formatCount } from '../api/CommonApi';
 import { DynamicSection } from '../components/DynamicSection';
 import { BasicDataSource } from '../utils/BasicDataSource';
+import { clearCookies } from '../api/CookiesApi';
+import { bgImageByKey, BG_DEFAULT_KEY, fgOnBg, fgSubOnBg } from '../utils/BgUtil';
+
 
 @Component
 export struct UserDetailPage {
+  @StorageProp('customBgKey') customBgKey: string = BG_DEFAULT_KEY;
   @Consume('pageStack') pageStack: NavPathStack;
+  
   // ==== 资源状态 ====
   @State pageParam: UserCard = new UserCard();
   @State isMyself: boolean = false;
@@ -293,7 +298,7 @@ export struct UserDetailPage {
         .margin({ top: 16, bottom: 8 })
 
       if (this.sheetContentCount === 0) {
-        Text('暂无内容')
+        Text('暂无内容').fontColor(fgSubOnBg(this.customBgKey))
           .fontSize(13)
           .fontColor('#999999')
           .margin({ top: 20 })
@@ -372,6 +377,9 @@ export struct UserDetailPage {
 
   build() {
     NavDestination() {
+      // 包一层 Stack：左边缘叠一条透明热区做侧滑返回。
+      // 个人页内部是 ArcSwiper，横向手势会被它吃掉，系统返回手势在这里收不到。
+      Stack({ alignContent: Alignment.TopStart }) {
       ArcSwiper() {
         //首页
         Column() {
@@ -639,7 +647,7 @@ export struct UserDetailPage {
                     .padding(12)
                     .alignSelf(ItemAlign.Center)
                 } else if (this.videoCount === 0 && this.dataLoaded) {
-                  Text('暂无视频投稿')
+                  Text('暂无视频投稿').fontColor(fgSubOnBg(this.customBgKey))
                     .fontSize(14)
                     .fontColor('#666666')
                     .padding(30)
@@ -703,7 +711,7 @@ export struct UserDetailPage {
                     .padding(12)
                     .alignSelf(ItemAlign.Center)
                 } else if (this.articleCount === 0 && this.dataLoaded) {
-                  Text('暂无专栏投稿')
+                  Text('暂无专栏投稿').fontColor(fgSubOnBg(this.customBgKey))
                     .fontSize(14)
                     .fontColor('#666666')
                     .padding(30)
@@ -734,12 +742,48 @@ export struct UserDetailPage {
       .height('100%')
       .width('100%')
 
+      // 左边缘侧滑返回热区：横向拖动超过 36vp 即返回
+      Row()
+        .width(26)
+        .height('100%')
+        .backgroundColor('#01000000')
+        .gesture(
+          PanGesture({ direction: PanDirection.Horizontal, distance: 36 })
+            .onActionEnd(() => {
+              this.handleSwipeBack();
+            })
+        )
+
+      // 自己的主页：底部退出登录
+      if (this.isMyself) {
+        Column() {
+          Text('退出登录')
+            .fontSize(12)
+            .fontColor('#FF8A8A')
+            .padding({ left: 14, right: 14, top: 5, bottom: 5 })
+            .borderRadius(12)
+            .backgroundColor('rgba(22,22,22,0.6)')
+            .onClick(() => {
+              this.confirmLogout();
+            })
+        }
+        .width('100%')
+        .height('100%')
+        .padding({ bottom: 12 })
+        .justifyContent(FlexAlign.End)
+        .alignItems(HorizontalAlign.Center)
+        .hitTestBehavior(HitTestMode.Transparent)
+      }
+      }
+      .width('100%')
+      .height('100%')
+
       //注意这里有额外的返回按钮，放在List以外的第一个元素要为空占位防止遮挡
       Row() {
         if (this.isMyself) {
           Row() {
             Circle().width(8).height(8).fill('#FB7299')
-            Text('个人').fontSize(16).fontColor('#EEEEEE')
+            Text('个人').fontSize(16).fontColor(fgOnBg(this.customBgKey))
               .fontWeight(FontWeight.Medium).margin({ left: 4 })
           }
           .onClick(() => {
@@ -758,7 +802,7 @@ export struct UserDetailPage {
                 this.pageStack.pop();
               }
             })
-          Text('返回').fontSize(15).fontColor('#EEEEEE').margin({ left: 4 }).onClick(() => {
+          Text('返回').fontSize(15).fontColor(fgOnBg(this.customBgKey)).margin({ left: 4 }).onClick(() => {
             if (this.pageStack) {
               this.pageStack.pop();
             }
@@ -777,7 +821,7 @@ export struct UserDetailPage {
         blurStyle: BlurStyle.BACKGROUND_THIN})
     .height('100%')
     .width('100%')
-    .backgroundImage($r("app.media.oobe"))
+    .backgroundImage(bgImageByKey(this.customBgKey)).backgroundImageSize(ImageSize.Cover)
     .hideBackButton(true)
     .hideTitleBar(true)
     .onReady((context: NavDestinationContext) => {
@@ -798,5 +842,54 @@ export struct UserDetailPage {
 
   private showNavMenu(): void {
     this.pageStack.pushPath({ name: 'Menu' });
+  }
+
+  /** 退出登录二次确认 */
+  private confirmLogout(): void {
+    this.getUIContext().getPromptAction().showDialog({
+      title: '退出登录',
+      message: '退出后需要重新登录才能看动态、投币和评论，确定继续？',
+      buttons: [
+        { text: '取消', color: '#AAAAAA' },
+        { text: '退出', color: '#FF6B6B' }
+      ]
+    }).then((res: promptAction.ShowDialogSuccessResponse) => {
+      if (res.index === 1) {
+        this.doLogout();
+      }
+    }).catch((e: Error) => {
+      console.warn('[UserDetailPage] 退出确认弹窗失败:', String(e));
+    });
+  }
+
+  /** 清账号与 Cookie，回退到未登录首页 */
+  private doLogout(): void {
+    try {
+      clearCookies();
+    } catch (e) {
+      console.warn('[UserDetailPage] 清 Cookie 失败:', String(e));
+    }
+    AppStorage.setOrCreate<string>('AccountData', 'null');
+    AppStorage.setOrCreate<string>('refresh_token', '');
+    AppStorage.setOrCreate<number>('mid', 0);
+    if (this.pageStack) {
+      this.pageStack.clear();
+      this.pageStack.pushPath({ name: 'Rcmd', param: '' });
+    }
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: '已退出登录', duration: 1500 });
+    } catch (_e) { /* ignore */
+    }
+  }
+
+  /**
+   * 左边缘侧滑返回：一级页（自己的主页）栈里只有这一层，pop 后由 Index 的拦截退出应用；
+   * 二级页（他人主页）pop 回上一页。
+   */
+  private handleSwipeBack(): void {
+    if (!this.pageStack) {
+      return;
+    }
+    this.pageStack.pop();
   }
 }

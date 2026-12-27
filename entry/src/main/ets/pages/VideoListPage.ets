@@ -19,6 +19,7 @@ import { LengthMetrics } from '@kit.ArkUI';
 import { getFavResourceList } from '../api/UserApi';
 import { getHistoryList, getToViewList, deleteToView } from '../api/HistoryApi';
 import { BasicDataSource } from '../utils/BasicDataSource';
+import { bgImageByKey, BG_DEFAULT_KEY, fgOnBg, fgSubOnBg } from '../utils/BgUtil';
 
 
 /** 视频列表页面路由参数 */
@@ -39,6 +40,7 @@ export class VideoListPageParams {
 
 @Component
 export struct VideoListPage {
+  @StorageProp('customBgKey') customBgKey: string = BG_DEFAULT_KEY;
   @Consume('pageStack') pageStack: NavPathStack;
   // ===== 视图状态 =====
   @State videoListCount: number = 0;
@@ -81,7 +83,7 @@ export struct VideoListPage {
     .width('100%')
     .hideBackButton(true)
     .hideTitleBar(true)
-    .backgroundImage($r('app.media.oobe'))
+    .backgroundImage(bgImageByKey(this.customBgKey)).backgroundImageSize(ImageSize.Cover)
     .onReady((context: NavDestinationContext) => {
       let params: VideoListPageParams = context.pathInfo.param as VideoListPageParams;
       this.sourceType = params.sourceType;
@@ -115,7 +117,7 @@ export struct VideoListPage {
     } else if (this.videoListCount === 0) {
       // ---- 空状态 ----
       Column() {
-        Text('X TRACK LOST')
+        Text('X TRACK LOST').fontColor(fgOnBg(this.customBgKey))
           .fontSize(40)
         Text(this.errorMessage)
           .fontSize(14)
@@ -171,7 +173,7 @@ export struct VideoListPage {
                     .fontColor('#777777')
                     .margin({ left: 6 })
                 } else if (!this.hasMore) {
-                  Text('— 没有更多了 —')
+                  Text('— 没有更多了 —').fontColor(fgSubOnBg(this.customBgKey))
                     .fontSize(13)
                     .fontColor('#555555')
                 }

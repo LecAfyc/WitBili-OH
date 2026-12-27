@@ -20,6 +20,14 @@ export class VideoCard extends ContentCard {
   bvid: string = '';
   aid: number = 0;
   cover: string = "";
+  /** 卡片类型：video=普通稿件，bangumi=番剧 */
+  kind: 'video' | 'bangumi' = 'video';
+  /** 番剧 season_id（kind=bangumi 时有效） */
+  seasonId: number = 0;
+  /** 番剧单集 ep_id（kind=bangumi 时有效） */
+  epId: number = 0;
+  /** 番剧角标（大会员 / 预告等） */
+  badge: string = '';
 
   constructor(title?: string, upName?: string, view?: string, cover?: string, aid?: number, bvid?: string) {
     super(title, upName, view);

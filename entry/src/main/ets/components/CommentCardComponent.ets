@@ -33,6 +33,8 @@ export struct CommentCardComponent {
   @Prop comment: SingleComment = new SingleComment();
   @Prop isExpand: boolean = false;
   @Prop showReplies: boolean = true;
+  /** 点击「回复」：由页面决定回复目标（根评论 / 楼中楼） */
+  onReplyTap?: (comment: SingleComment) => void;
   fs = 12;
   lh = 18;
   emojiSize = 18;
@@ -274,6 +276,21 @@ export struct CommentCardComponent {
           this.onLikeClick();
         })
         .padding(4)
+
+        // 回复（只有页面传了回调才显示）
+        if (this.onReplyTap !== undefined) {
+          Text('回复')
+            .fontSize(11)
+            .fontColor('#888888')
+            .padding(4)
+            .margin({ left: 14 })
+            .onClick(() => {
+              const cb = this.onReplyTap;
+              if (cb !== undefined) {
+                cb(this.comment);
+              }
+            })
+        }
 
         Blank()
 

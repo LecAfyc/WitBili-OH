@@ -12,6 +12,7 @@ import { VideoCardComponent } from '../components/VideoCardComponent';
 import { VideoCard } from '../model/ContentCard';
 import { getCookieValue } from '../api/CookiesApi';
 import { BasicDataSource } from '../utils/BasicDataSource';
+import { bgImageByKey, BG_DEFAULT_KEY } from '../utils/BgUtil';
 
 // ===== 段类型（用于消息文本+表情混合渲染） =====
 
@@ -34,6 +35,7 @@ interface ChatParams {
 
 @Component
 export struct ChatPage {
+  @StorageProp('customBgKey') customBgKey: string = BG_DEFAULT_KEY;
   @Consume('pageStack') pageStack: NavPathStack;
   // ===== 路由参数 =====
   @State talkerId: number = 0;
@@ -102,7 +104,7 @@ export struct ChatPage {
     .width('100%')
     .hideBackButton(true)
     .hideTitleBar(true)
-    .backgroundImage($r("app.media.oobe"))
+    .backgroundImage(bgImageByKey(this.customBgKey)).backgroundImageSize(ImageSize.Cover)
     .onReady((context: NavDestinationContext) => {
       let incoming: Record<string, Object> = context.pathInfo.param as Record<string, Object>;
       if (incoming) {

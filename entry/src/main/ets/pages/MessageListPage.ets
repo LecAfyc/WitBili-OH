@@ -11,8 +11,11 @@ import { UserCardComponentStatic } from '../components/UserCardComponentStatic';
 import { getSessions } from '../api/MessageApi';
 import { BasicDataSource } from '../utils/BasicDataSource';
 
+import { bgImageByKey, BG_DEFAULT_KEY, fgOnBg } from '../utils/BgUtil';
+
 @Component
 export struct MessageListPage {
+  @StorageProp('customBgKey') customBgKey: string = BG_DEFAULT_KEY;
   @Consume('pageStack') pageStack: NavPathStack;
   // ===== 状态 =====
   @State sessionCount: number = 0;
@@ -46,7 +49,7 @@ export struct MessageListPage {
     .width('100%')
     .hideBackButton(true)
     .hideTitleBar(true)
-    .backgroundImage($r("app.media.oobe"))
+    .backgroundImage(bgImageByKey(this.customBgKey)).backgroundImageSize(ImageSize.Cover)
   }
 
   // ==========================
@@ -57,7 +60,7 @@ export struct MessageListPage {
     Row() {
       Row() {
         Circle().width(8).height(8).fill('#FB7299')
-        Text('私信').fontSize(16).fontColor('#EEEEEE')
+        Text('私信').fontSize(16).fontColor(fgOnBg(this.customBgKey))
           .fontWeight(FontWeight.Medium).margin({ left: 4 })
       }
       .onClick(() => {

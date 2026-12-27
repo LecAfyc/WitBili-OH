@@ -37,6 +37,24 @@ export function resetRecommendCursor(): void {
 // ===== 工具函数（托管至 CommentApi） =====
 // formatCount()、decodeHTML() 见 CommentApi.ets
 
+function safeStr(val: Object | undefined | null, fallback: string): string {
+  if (val === undefined || val === null) {
+    return fallback;
+  }
+  return String(val);
+}
+
+function safeNum(val: Object | undefined | null, fallback: number): number {
+  if (val === undefined || val === null) {
+    return fallback;
+  }
+  if (typeof val === 'number') {
+    return val;
+  }
+  let n: number = Number(val);
+  return isNaN(n) ? fallback : n;
+}
+
 
 // ===== 推荐 API 返回结构 =====
 
@@ -136,7 +154,7 @@ export async function getRecommend(): Promise<RecommendResult> {
     'feed_version=V8',
     'homepage_ver=1',
     'uniq_id=' + currentUniqId,
-    'screen=466-466',
+    'screen=480-408',
     'fresh_type=4', // 相关性（值越大越相关）
     'ps=' + PAGE_SIZE.toString()
   ];
@@ -178,6 +196,25 @@ export async function getRecommend(): Promise<RecommendResult> {
 
   for (let i: number = 0; i < itemArr.length; i++) {
     let card: Record<string, Object> = itemArr[i] as Record<string, Object>;
+
+    // 番剧卡片：goto=bangumi，param 为 season_id，无 bvid/aid
+    let gotoType: string = safeStr(card['goto'], '') || safeStr(card['card_goto'], '');
+    if (gotoType === 'bangumi' || gotoType === 'pgc') {
+      let seasonId: number = safeNum(card['param'], 0) || safeNum(card['season_id'], 0);
+      if (seasonId <= 0) {
+        continue;
+      }
+      let bgCover: string = (card['pic'] as string) || '';
+      let bgTitle: string = decodeHTML((card['title'] as string) || '');
+      let bgCard: VideoCard = new VideoCard(bgTitle, '', '', bgCover, 0, '');
+      bgCard.kind = 'bangumi';
+      bgCard.seasonId = seasonId;
+      bgCard.epId = safeNum(card['episode_id'], 0) || safeNum(card['ep_id'], 0);
+      bgCard.badge = safeStr(card['badge'], '');
+      result.items.push(bgCard);
+      continue;
+    }
+
     let bvid: string = (card['bvid'] as string) || '';
     if (!bvid) {
       // 跳过广告卡片（非视频类型）

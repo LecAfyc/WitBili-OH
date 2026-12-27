@@ -16,14 +16,18 @@ import {
   BroadcastInfo,
   UpdateCheckResult
 } from '../api/UpdateApi';
+import { bgImageByKey, BG_DEFAULT_KEY, fgOnBg } from '../utils/BgUtil';
 
 const RELEASE_URL: string = 'https://github.com/LecAfyc/WitBili-OH/releases';
 
 let updateCheckedThisLaunch: boolean = false;
 
+
 @Component
 export struct RcmdPage {
+  @StorageProp('customBgKey') customBgKey: string = BG_DEFAULT_KEY;
   @Consume('pageStack') pageStack: NavPathStack;
+  
   // ===== 状态 =====
   @State videoListCount: number = 0;
   private videoDS: BasicDataSource<VideoCard> = new BasicDataSource<VideoCard>();
@@ -85,7 +89,7 @@ export struct RcmdPage {
     .width('100%')
     .hideBackButton(true)
     .hideTitleBar(true)
-    .backgroundImage($r("app.media.oobe"))
+    .backgroundImage(bgImageByKey(this.customBgKey)).backgroundImageSize(ImageSize.Cover)
   }
 
   // ==========================
@@ -94,7 +98,7 @@ export struct RcmdPage {
     Row() {
       Row() {
         Circle().width(8).height(8).fill('#FB7299')
-        Text('推荐').fontSize(16).fontColor('#EEEEEE')
+        Text('推荐').fontSize(16).fontColor(fgOnBg(this.customBgKey))
           .fontWeight(FontWeight.Medium).margin({ left: 4 })
       }
       .onClick(() => {
@@ -120,7 +124,7 @@ export struct RcmdPage {
       .alignItems(HorizontalAlign.Center)
     } else if (this.videoListCount === 0) {
       Column() {
-        Text('TRACK LOST').fontSize(40)
+        Text('TRACK LOST').fontSize(40).fontColor(fgOnBg(this.customBgKey))
         Text(this.errorMessage)
           .fontSize(14)
           .fontColor('#888888')

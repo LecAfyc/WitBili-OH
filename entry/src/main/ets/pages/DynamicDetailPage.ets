@@ -14,8 +14,11 @@ import { CommentSection } from '../components/CommentSection';
 import { getDynamicDetail, getForwardItem } from '../api/DynamicApi';
 import { Dynamic } from '../model/Dynamic';
 
+import { bgImageByKey, BG_DEFAULT_KEY, fgOnBg } from '../utils/BgUtil';
+
 @Component
 export struct DynamicDetailPage {
+  @StorageProp('customBgKey') customBgKey: string = BG_DEFAULT_KEY;
   @Consume('pageStack') pageStack: NavPathStack;
   @State pageParam: Dynamic = new Dynamic();
   @State isLoading: boolean = true;
@@ -85,7 +88,7 @@ export struct DynamicDetailPage {
       // ───── 悬浮返回按钮 ─────
       Row() {
         Text('<').fontSize(18).fontColor('#FB7299').width(24).textAlign(TextAlign.Center)
-        Text('返回').fontSize(15).fontColor('#EEEEEE').margin({ left: 4 })
+        Text('返回').fontSize(15).fontColor(fgOnBg(this.customBgKey)).margin({ left: 4 })
       }
       .width('30%')
       .position({ x: 80, y: 8 })
@@ -100,7 +103,7 @@ export struct DynamicDetailPage {
     }
     .height('100%')
     .width('100%')
-    .backgroundImage($r("app.media.oobe"))
+    .backgroundImage(bgImageByKey(this.customBgKey)).backgroundImageSize(ImageSize.Cover)
     .hideBackButton(true)
     .hideTitleBar(true)
     .onReady((context: NavDestinationContext) => {

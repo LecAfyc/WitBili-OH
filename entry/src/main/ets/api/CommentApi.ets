@@ -264,6 +264,80 @@ export async function hateComment(type: number, oid: string, rpid: string, actio
   }
 }
 
+// ===== 6. 发布评论 / 回复 =====
+
+/**
+ * 发表评论（或回复某条根评论）
+ * POST https://api.bilibili.com/x/v2/reply/add
+ *
+ * @param type      评论区类型（视频=1，专栏=12，动态=17）
+ * @param oid       目标评论区 id（视频 aid 等）
+ * @param message   评论内容
+ * @param rootRpid  回复的根评论 rpid；顶级评论传 '0' 或留空
+ * @param parentRpid 被回复的那条评论 rpid（楼中楼时用它定位父评论）；顶级评论传 '0' 或留空
+ * @returns { success, message }
+ */
+export async function sendComment(
+  type: number,
+  oid: string,
+  message: string,
+  rootRpid: string = '0',
+  parentRpid: string = '0'
+): Promise<ActionResult> {
+  const csrf: string = cookieMap['bili_jct'] || AppStorage.get<string>('csrf') || '';
+  if (!csrf) {
+    console.warn('[CommentApi] sendComment: csrf 为空');
+    return { success: false, message: '登录状态已失效，请重新登录' };
+  }
+
+  const text: string = message.trim();
+  if (!text) {
+    return { success: false, message: '评论内容不能为空' };
+  }
+
+  const root: string = (rootRpid === undefined || rootRpid === '') ? '0' : rootRpid;
+  let parent: string = (parentRpid === undefined || parentRpid === '') ? '0' : parentRpid;
+  // 回复一级评论时 parent 就是这条评论本身（B 站用它决定“回复给谁”）
+  if (parent === '0' && root !== '0') {
+    parent = root;
+  }
+  const formData: string =
+    'type=' + type
+    + '&oid=' + oid
+    + '&root=' + root
+    + '&parent=' + parent
+    + '&message=' + encodeURIComponent(text)
+    + '&csrf=' + encodeURIComponent(csrf)
+    + '&plat=1';
+
+  try {
+    const resp: ApiResponse = await httpPostForm('https://api.bilibili.com/x/v2/reply/add', formData);
+    console.info('[CommentApi] sendComment 响应 code=' + resp.code + ' msg=' + resp.message);
+    if (resp.code === 0) {
+      return { success: true, message: '评论成功' };
+    }
+    if (resp.code === -101) {
+      return { success: false, message: '登录状态已失效' };
+    }
+    if (resp.code === -111) {
+      return { success: false, message: '校验失败，请重新登录' };
+    }
+    if (resp.code === 12004) {
+      return { success: false, message: '当前禁止评论' };
+    }
+    if (resp.code === 12005) {
+      return { success: false, message: '评论已删除' };
+    }
+    if (resp.code === 12015) {
+      return { success: false, message: '账号等级不足，暂不能评论' };
+    }
+    return { success: false, message: '发送失败(' + resp.code + ')' };
+  } catch (e) {
+    console.error('[CommentApi] sendComment 异常:', String(e));
+    return { success: false, message: '网络异常' };
+  }
+}
+
 // ===== 1. 获取视频评论总数 =====
 /**
  * 获取视频的评论总数
@@ -327,25 +401,39 @@ export async function getCommentList(
     const page = data['page'] as Record<string, Object> | undefined;
     const total: number = (page ? (page['count'] as number) : 0) ?? 0;
 
-    // 评论列表
+    // 评论列表（按 rpid 去重，避免热门/置顶与正文重复）
     let hots = data['hots'] as Array<Record<string, Object>> | undefined;
-    let list: SingleComment[] = [];
+    let replies = data['replies'] as Array<Record<string, Object>> | undefined;
 
-    if (hots) {
+    const seen: Set<string> = new Set<string>();
+    const list: SingleComment[] = [];
+    const pushUnique = (raw: Record<string, Object>): void => {
+      const c: SingleComment = parseCommentItem(raw);
+      if (c.rpid === '') {
+        list.push(c);
+        return;
+      }
+      if (seen.has(c.rpid)) {
+        return;
+      }
+      seen.add(c.rpid);
+      list.push(c);
+    };
+
+    // 热门评论（hots）仅第一页纳入；翻页时接口仍会返回，重复追加会造成评论重复
+    if (pn === 1 && hots) {
       for (let j: number = 0; j < hots.length; j++) {
-        list.push(parseCommentItem(hots[j]));
+        pushUnique(hots[j]);
       }
     }
-
-    let replies = data['replies'] as Array<Record<string, Object>> | undefined;
 
     if (replies) {
       for (let j: number = 0; j < replies.length; j++) {
-        list.push(parseCommentItem(replies[j]));
+        pushUnique(replies[j]);
       }
     }
 
-    // 处理置顶评论（upper.top），仅第一页才插入
+    // 处理置顶评论（upper.top），仅第一页才插入；若置顶已在列表中则先移除旧条目
     if (pn === 1) {
       const upper = data['upper'] as Record<string, Object> | undefined;
       if (upper) {
@@ -353,6 +441,12 @@ export async function getCommentList(
         if (top) {
           const topComment = parseCommentItem(top);
           topComment.isOnTop = true;
+          if (topComment.rpid !== '') {
+            const dupIdx: number = list.findIndex((c: SingleComment) => c.rpid === topComment.rpid);
+            if (dupIdx >= 0) {
+              list.splice(dupIdx, 1);
+            }
+          }
           // 置顶评论插到最前面
           list.unshift(topComment);
         }

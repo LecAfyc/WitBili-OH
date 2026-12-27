@@ -17,6 +17,7 @@ import { FavFolder } from '../model/FavFolder';
 import { addToView } from '../api/HistoryApi';
 import { av2bv, formatCount } from '../api/CommonApi';
 import { getVideoQualities, VideoQuality } from '../api/VideoDetailApi';
+import { getPreferredQn } from '../utils/VideoPlayerUtils';
 
 /** bindMenu 菜单项 */
 interface MenuAction {
@@ -60,7 +61,7 @@ export struct VideoDetailArc {
   @State favLoading: boolean = false;
   // ===== 清晰度 =====
   @State qualities: VideoQuality[] = [];
-  @State selectedQn: number = 80;
+  @State selectedQn: number = getPreferredQn();
 
   // ===== 生命周期：加载数据 =====
   aboutToAppear(): void {
@@ -732,8 +733,8 @@ export struct VideoDetailArc {
       let list: VideoQuality[] = await getVideoQualities(bvid, cid);
       if (list.length > 0) {
         this.qualities = list;
-        // 默认选第一个（最高清晰度）
-        this.selectedQn = Math.min(list[0].qn, 80);
+        // 默认按清晰度上限与偏好取：开启低分辨率时封顶 720P
+        this.selectedQn = Math.min(list[0].qn, getPreferredQn());
         console.info('[VideoDetail] 清晰度列表加载完成: ' + list.length + ' 项');
         for (let i: number = 0; i < list.length; i++) {
           console.info(

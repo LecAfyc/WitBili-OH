@@ -105,6 +105,11 @@ export struct VideoCardComponent {
       this.color !== null && this.color !== undefined && this.color !== '' ? this.color : 'rgba(22,22,22,0.8)')
     .borderRadius(10)
     .onClick(() => {
+      if (this.card.kind === 'bangumi') {
+        console.info('[VideoCard] 番剧点击: seasonId=' + this.card.seasonId, this.card.title);
+        this.pageStack.pushPath({ name: 'BangumiDetail', param: this.card.seasonId.toString() });
+        return;
+      }
       console.info('[VideoCard] 点击:', this.card.title, this.card.bvid);
       this.pageStack.pushPath({ name: 'VideoDetail', param: this.card })
     })

@@ -232,9 +232,69 @@ export function saveLoginCookies(data: Object): void {
   console.info('[Login] Cookies saved (from Set-Cookie):', Object.keys(cookieMap).join(', '));
 }
 
+/**
+ * 通过手机号验证码登录成功后，导入 WebView 中捕获的 Cookie
+ *
+ * B 站短信验证码登录必须经过极验人机校验（无 validate 时接口直接返回 -105 验证码错误），
+ * 手表端无法原生完成极验，因此验证码登录由官方 H5 登录页承载，
+ * 登录成功后从 WebView 取回 Cookie 回填到本应用的登录态。
+ *
+ * @param raw 形如 "SESSDATA=xxx; bili_jct=xxx; DedeUserID=xxx" 的 Cookie 字符串
+ * @returns 是否导入成功（必须拿到 SESSDATA 才算登录成功）
+ */
+export function importWebLoginCookies(raw: string): boolean {
+  if (!raw || raw.length === 0) {
+    console.warn('[Login] importWebLoginCookies: Cookie 字符串为空');
+    return false;
+  }
+
+  let items: string[] = raw.split(';');
+  let sessdata: string = '';
+  let biliJct: string = '';
+  let dedeUserId: string = '';
+
+  for (let i: number = 0; i < items.length; i++) {
+    let item: string = items[i].trim();
+    if (!item) {
+      continue;
+    }
+    let eqIdx: number = item.indexOf('=');
+    if (eqIdx <= 0) {
+      continue;
+    }
+    let name: string = item.substring(0, eqIdx).trim();
+    let value: string = item.substring(eqIdx + 1).trim();
+    if (!name || !value) {
+      continue;
+    }
+    cookieMap[name] = value;
+    cookiesApiPut(name, value);
+    if (name === 'SESSDATA') {
+      sessdata = value;
+    } else if (name === 'bili_jct') {
+      biliJct = value;
+    } else if (name === 'DedeUserID') {
+      dedeUserId = value;
+    }
+  }
+
+  if (!sessdata) {
+    console.warn('[Login] importWebLoginCookies: 未取到 SESSDATA，视为未登录');
+    return false;
+  }
+
+  rebuildCookieHeader();
+  saveToAppStorage();
+  saveLoginData();
+  cookiesApiSave();
+
+  console.info('[Login] 验证码登录态已导入: mid=' + dedeUserId +
+    ' csrf=' + (biliJct ? '***' : '(empty)'));
+  return true;
+}
+
 /** 将当前 cookieMap 持久化到 AppStorage */
-function saveToAppStorage(): void {
-  let jsonStr: string = JSON.stringify(cookieMap);
+function saveToAppStorage(): void {  let jsonStr: string = JSON.stringify(cookieMap);
   AppStorage.set<string>('AccountData', jsonStr);
 }
 

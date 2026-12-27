@@ -226,7 +226,8 @@ function handleResponse(req: http.HttpRequest, url: string, opts: RequestOptions
   let apiResponse: ApiResponse = {
     code: (jsonObj['code'] as number) ?? -1,
     message: (jsonObj['message'] as string) ?? '',
-    data: jsonObj['data'] ?? null
+    // 多数稿件接口用 data；PGC 番剧接口（时间表/剧集/播放地址）用 result，这里做兼容回退
+    data: jsonObj['data'] ?? jsonObj['result'] ?? null
   };
   resolve(apiResponse);
 }

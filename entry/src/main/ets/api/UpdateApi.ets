@@ -42,7 +42,7 @@ const UPDATE_URLS: string[] = [
 ];
 
 /** bundleManager 读取失败时的兜底版本号（需与 AppScope/app.json5 同步） */
-const FALLBACK_VERSION_CODE: number = 1001005;
+const FALLBACK_VERSION_CODE: number = 2000200;
 
 /** 持久化键：已忽略的稳定版 versionCode */
 const KEY_IGNORED_VERSION: string = 'ignoredUpdateVersionCode';

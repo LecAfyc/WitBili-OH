@@ -5,11 +5,6 @@
       "copyCodeResource": {
         "enable": false
       }
-    },
-    "nativeLib": {
-      "filter": {
-        "excludes": ["**/x86_64/*.so"]
-      }
     }
   },
   "buildOptionSet": [

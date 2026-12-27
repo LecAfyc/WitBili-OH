@@ -1,15 +1,20 @@
 import { ArcSwiper } from '@kit.ArkUI';
-import { searchVideos, searchUsers, searchArticles } from '../api/SearchApi';
+import { searchVideos, searchUsers, searchArticles, searchBangumi } from '../api/SearchApi';
 import { VideoCardComponent } from '../components/VideoCardComponent';
 import { UserCardComponent } from '../components/UserCardComponent';
 import { ArticleCardComponent } from '../components/ArticleCardComponent';
+import { BangumiCardComponent } from '../components/BangumiCardComponent';
 import { VideoCard, ArticleCard } from '../model/ContentCard';
 import { UserCard } from '../model/UserCard';
+import { BangumiCard } from '../model/Bangumi';
 import { BasicDataSource } from '../utils/BasicDataSource';
 
 
+import { bgImageByKey, BG_DEFAULT_KEY, fgOnBg } from '../utils/BgUtil';
+
 @Component
 export struct SearchResultPage {
+  @StorageProp('customBgKey') customBgKey: string = BG_DEFAULT_KEY;
   @Consume('pageStack') pageStack: NavPathStack;
   @State keyword: string = "";
   @State videoCount: number = 0;
@@ -18,14 +23,18 @@ export struct SearchResultPage {
   private videoDS: BasicDataSource<VideoCard> = new BasicDataSource<VideoCard>();
   private articleDS: BasicDataSource<ArticleCard> = new BasicDataSource<ArticleCard>();
   private userDS: BasicDataSource<UserCard> = new BasicDataSource<UserCard>();
+  private bangumiDS: BasicDataSource<BangumiCard> = new BasicDataSource<BangumiCard>();
   @State videoLoading: boolean = false;
   @State userLoading: boolean = false;
+  @State bangumiLoading: boolean = false;
   @State videoHasMore: boolean = true;
   @State articleHasMore: boolean = true;
   @State userHasMore: boolean = true;
+  @State bangumiHasMore: boolean = true;
   @State currentVideoPage: number = 1;
   @State currentArticlePage: number = 1;
   @State currentUserPage: number = 1;
+  @State currentBangumiPage: number = 1;
   @State articleLoading: boolean = false;
 
   async loadVideoResults(): Promise<void> {
@@ -86,6 +95,25 @@ export struct SearchResultPage {
       this.userHasMore = false;
     }
     this.userLoading = false;
+  }
+
+  async loadBangumiResults(): Promise<void> {
+    if (this.bangumiLoading || !this.bangumiHasMore || this.keyword === "") {
+      return;
+    }
+    this.bangumiLoading = true;
+    let newResults: BangumiCard[] = await searchBangumi(this.keyword, this.currentBangumiPage);
+    if (newResults.length > 0) {
+      this.bangumiDS.appendData(newResults);
+      this.bangumiDS.trimTo(50);
+      this.currentBangumiPage++;
+      if (newResults.length < 20) {
+        this.bangumiHasMore = false;
+      }
+    } else {
+      this.bangumiHasMore = false;
+    }
+    this.bangumiLoading = false;
   }
 
   build() {
@@ -201,6 +229,43 @@ export struct SearchResultPage {
           .defaultFocus(true)
           .cachedCount(1)
         }
+
+        //番剧搜索页
+        Column() {
+          List({ space: 8 }) {
+            ListItem() {
+              Column().height('14%')
+            }
+
+            LazyForEach(this.bangumiDS, (item: BangumiCard) => {
+              ListItem() {
+                BangumiCardComponent({ card: item })
+              }
+              .padding({ left: 14, right: 14 })
+            }, (item: BangumiCard) => item.seasonId.toString())
+            ListItem() {
+              Row() {
+                if (this.bangumiLoading) {
+                  LoadingProgress().width(18).height(18).color('#FB7299')
+                  Text('加载更多...').fontSize(13).fontColor('#777777').margin({ left: 6 })
+                } else if (!this.bangumiHasMore) {
+                  Text('— 没有更多了 —').fontSize(13).fontColor('#555555')
+                }
+              }
+              .width('100%').justifyContent(FlexAlign.Center)
+              .padding({ top: 8, bottom: 16 })
+            }
+          }
+          .width('100%')
+          .height('100%')
+          .onReachEnd(() => {
+            this.loadBangumiResults();
+          })
+          .focusable(true)
+          .focusOnTouch(true)
+          .defaultFocus(true)
+          .cachedCount(1)
+        }
       }
       .indicator(false)
       .height('100%')
@@ -208,7 +273,7 @@ export struct SearchResultPage {
 
       Row() {
         Text('<').fontSize(18).fontColor('#FB7299').width(24).textAlign(TextAlign.Center)
-        Text('返回').fontSize(15).fontColor('#EEEEEE').margin({ left: 4 })
+        Text('返回').fontSize(15).fontColor(fgOnBg(this.customBgKey)).margin({ left: 4 })
       }
       .width('30%')
       .position({ x: 80, y: 8 })
@@ -223,14 +288,15 @@ export struct SearchResultPage {
     }
     .height('100%')
     .width('100%')
-    .backgroundImage($r("app.media.oobe"))
+    .backgroundImage(bgImageByKey(this.customBgKey)).backgroundImageSize(ImageSize.Cover)
     .hideBackButton(true)
     .hideTitleBar(true)
     .onReady((context: NavDestinationContext) => {
-      this.keyword = context.pathInfo.param as string;
+      this.keyword = String(context.pathInfo.param ?? '').trim();
       this.loadVideoResults();
       this.loadArticleResults();
       this.loadUserResults();
+      this.loadBangumiResults();
     })
   }
 }

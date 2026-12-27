@@ -55,6 +55,13 @@ export function saveToStorage(): void {
   AppStorage.set<string>('CookiesApi_Data', jsonStr);
 }
 
+/** 清空全部 Cookie（退出登录用） */
+export function clearCookies(): void {
+  cookieMap = {};
+  saveToStorage();
+  console.info('[CookiesApi] 已清空全部 Cookie');
+}
+
 /** 从 AppStorage 恢复 CookieMap（应用启动时调用） */
 export function restoreCookies(): void {
   let stored: string | undefined = AppStorage.get<string>('CookiesApi_Data');

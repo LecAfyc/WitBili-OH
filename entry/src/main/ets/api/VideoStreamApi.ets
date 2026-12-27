@@ -264,6 +264,85 @@ function getVideoStreamForQn(dashData: DashData, qn: number): DashVideoStream | 
 // ===== 主 API =====
 
 /**
+ * 从 playurl 响应数据解析播放结果（durl 优先，无则降级 DASH）
+ * 稿件接口与 PGC 番剧接口返回结构一致，共用本解析逻辑。
+ */
+function parsePlayUrlData(data: Record<string, Object>, cid: number, qn: number,
+  danmakuUrl: string): DashPlayUrlResult {
+  let acceptDescription: string[] = (data['accept_description'] as string[]) || [];
+  let acceptQuality: number[] = (data['accept_quality'] as number[]) || [];
+  let lastPlayTime: number = (data['last_play_time'] as number) || 0;
+
+  // 第一轮：durl（MP4 音视频合一）
+  let durl: Object[] = (data['durl'] as Object[]) || [];
+  if (durl.length > 0) {
+    console.info('[VideoStreamApi] durl 数据存在，使用 MP4 流');
+    let firstSeg: Record<string, Object> = durl[0] as Record<string, Object>;
+    let rawUrl: string = (firstSeg['url'] as string) || '';
+    let videoUrl: string = rawUrl.replace(/\\u0026/g, '&');
+
+    let emptyDashData: DashData = {
+      duration: 0,
+      minBufferTime: 1.5,
+      videoStreams: [],
+      audioStreams: [],
+      dolbyAudio: null,
+      flacAudio: null,
+      streamType: 0
+    };
+
+    return {
+      videoUrl: videoUrl,
+      audioUrl: '',
+      dashData: emptyDashData,
+      acceptDescription: acceptDescription,
+      acceptQuality: acceptQuality,
+      lastPlayTime: lastPlayTime,
+      danmakuUrl: danmakuUrl,
+      isDash: false
+    };
+  }
+
+  // 第二轮：DASH（音视频分离）
+  let dashRaw: Record<string, Object> | undefined = data['dash'] as Record<string, Object>;
+  if (dashRaw) {
+    console.info('[VideoStreamApi] DASH 数据存在，解析 DASH 流');
+    let dashData: DashData = parseDashData(dashRaw);
+
+    let videoStream: DashVideoStream | null = getVideoStreamForQn(dashData, qn);
+    let videoUrl: string = '';
+    if (videoStream) {
+      videoUrl = videoStream.baseUrl;
+      console.info('[VideoStreamApi] 选中视频流: id=' + videoStream.id
+        + ', codecs=' + videoStream.codecs
+        + ', ' + videoStream.width + 'x' + videoStream.height);
+    }
+
+    let audioStream: DashAudioStream | null = getBestAudioStream(dashData);
+    let audioUrl: string = '';
+    if (audioStream) {
+      audioUrl = audioStream.baseUrl;
+      console.info('[VideoStreamApi] 选中音频流: id=' + audioStream.id
+        + ', codecs=' + audioStream.codecs
+        + ', bandwidth=' + audioStream.bandwidth);
+    }
+
+    return {
+      videoUrl: videoUrl,
+      audioUrl: audioUrl,
+      dashData: dashData,
+      acceptDescription: acceptDescription,
+      acceptQuality: acceptQuality,
+      lastPlayTime: lastPlayTime,
+      danmakuUrl: danmakuUrl,
+      isDash: true
+    };
+  }
+
+  throw new Error('获取视频地址失败: 既无 durl 也无 DASH');
+}
+
+/**
  * 构建请求 URL 并获取视频流 API 响应数据
  * @param fnval 视频流格式标识（1=MP4/durl, 4048=全部DASH）
  */
@@ -311,92 +390,117 @@ export async function getDashPlayUrl(bvid: string, cid: number, qn: number): Pro
     durlData = await fetchPlayUrlData(bvid, cid, qn, 1);
   } catch (e) {
     console.info('[VideoStreamApi] MP4 请求异常，尝试 DASH 降级: ' + String(e));
-    return await fetchAndParseDash(bvid, cid, qn, danmakuUrl);
+    let dashDataRaw: Record<string, Object> = await fetchPlayUrlData(bvid, cid, qn, 4048);
+    return parsePlayUrlData(dashDataRaw, cid, qn, danmakuUrl);
   }
 
-  let acceptDescription: string[] = (durlData['accept_description'] as string[]) || [];
-  let acceptQuality: number[] = (durlData['accept_quality'] as number[]) || [];
-  let lastPlayTime: number = (durlData['last_play_time'] as number) || 0;
-
+  // 第二轮：无 durl 时降级到 DASH（fnval=4048）
   let durl: Object[] = (durlData['durl'] as Object[]) || [];
   if (durl.length > 0) {
-    console.info('[VideoStreamApi] durl 数据存在，使用 MP4 流');
-    let firstSeg: Record<string, Object> = durl[0] as Record<string, Object>;
-    let rawUrl: string = (firstSeg['url'] as string) || '';
-    let videoUrl: string = rawUrl.replace(/\\u0026/g, '&');
-
-    let emptyDashData: DashData = {
-      duration: 0,
-      minBufferTime: 1.5,
-      videoStreams: [],
-      audioStreams: [],
-      dolbyAudio: null,
-      flacAudio: null,
-      streamType: 0
-    };
-
-    return {
-      videoUrl: videoUrl,
-      audioUrl: '',
-      dashData: emptyDashData,
-      acceptDescription: acceptDescription,
-      acceptQuality: acceptQuality,
-      lastPlayTime: lastPlayTime,
-      danmakuUrl: danmakuUrl,
-      isDash: false
-    };
+    return parsePlayUrlData(durlData, cid, qn, danmakuUrl);
   }
-
-  // 第二轮：降级到 DASH（fnval=4048，全部 DASH 流）
   console.info('[VideoStreamApi] 无 durl 数据，降级到 DASH');
-  return await fetchAndParseDash(bvid, cid, qn, danmakuUrl);
+  let dashDataRaw: Record<string, Object> = await fetchPlayUrlData(bvid, cid, qn, 4048);
+  return parsePlayUrlData(dashDataRaw, cid, qn, danmakuUrl);
 }
 
 /**
- * 请求 DASH 格式并解析
+ * 取一条「音视频合一、可变速」的播放地址（倍速播放专用）
+ *
+ * ijk 的倍速依赖 soundtouch 处理音频，官方明确说明「无音频数据的视频无法进行倍速播放」，
+ * 而 DASH 的视频流是纯画面的，所以播放页一旦要变速就得换成 MP4（durl）整条流。
+ * 高清晰度常常没有 durl，这里按清晰度阶梯降级找第一条带音轨的流。
+ *
+ * @returns 找到返回解析结果（isDash=false）；所有清晰度都没有 durl 时返回 null
  */
-async function fetchAndParseDash(bvid: string, cid: number, qn: number, danmakuUrl: string): Promise<DashPlayUrlResult> {
-  let dashDataRaw: Record<string, Object> = await fetchPlayUrlData(bvid, cid, qn, 4048);
-
-  let acceptDescription: string[] = (dashDataRaw['accept_description'] as string[]) || [];
-  let acceptQuality: number[] = (dashDataRaw['accept_quality'] as number[]) || [];
-  let lastPlayTime: number = (dashDataRaw['last_play_time'] as number) || 0;
-
-  let dashRaw: Record<string, Object> | undefined = dashDataRaw['dash'] as Record<string, Object>;
-  if (dashRaw) {
-    console.info('[VideoStreamApi] DASH 数据存在，解析 DASH 流');
-
-    let dashData: DashData = parseDashData(dashRaw);
-
-    let videoStream: DashVideoStream | null = getVideoStreamForQn(dashData, qn);
-    let videoUrl: string = '';
-    if (videoStream) {
-      videoUrl = videoStream.baseUrl;
-      console.info('[VideoStreamApi] 选中视频流: id=' + videoStream.id
-        + ', codecs=' + videoStream.codecs
-        + ', ' + videoStream.width + 'x' + videoStream.height);
+export async function getSpeedCapablePlayUrl(bvid: string, cid: number, qn: number): Promise<DashPlayUrlResult | null> {
+  let danmakuUrl: string = 'https://comment.bilibili.com/' + cid.toString() + '.xml';
+  let candidates: number[] = [qn, 64, 32, 16];
+  let ladder: number[] = [];
+  for (let i: number = 0; i < candidates.length; i++) {
+    if (ladder.indexOf(candidates[i]) < 0) {
+      ladder.push(candidates[i]);
     }
-
-    let audioStream: DashAudioStream | null = getBestAudioStream(dashData);
-    let audioUrl: string = '';
-    if (audioStream) {
-      audioUrl = audioStream.baseUrl;
-      console.info('[VideoStreamApi] 选中音频流: id=' + audioStream.id
-        + ', codecs=' + audioStream.codecs
-        + ', bandwidth=' + audioStream.bandwidth);
-    }
-
-    return {
-      videoUrl: videoUrl,
-      audioUrl: audioUrl,
-      dashData: dashData,
-      acceptDescription: acceptDescription,
-      acceptQuality: acceptQuality,
-      lastPlayTime: lastPlayTime,
-      danmakuUrl: danmakuUrl,
-      isDash: true
-    };
   }
 
-  throw new Error('获取视频地址失败: 既无 durl 也无 DASH');
+  for (let i: number = 0; i < ladder.length; i++) {
+    let tryQn: number = ladder[i];
+    try {
+      let data: Record<string, Object> = await fetchPlayUrlData(bvid, cid, tryQn, 1);
+      let durl: Object[] = (data['durl'] as Object[]) || [];
+      if (durl.length === 0) {
+        console.info('[VideoStreamApi] qn=' + tryQn + ' 无 durl，继续降级');
+        continue;
+      }
+      let result: DashPlayUrlResult = parsePlayUrlData(data, cid, tryQn, danmakuUrl);
+      if (result.videoUrl.length > 0) {
+        console.info('[VideoStreamApi] 找到可变速流 qn=' + tryQn);
+        return result;
+      }
+    } catch (e) {
+      console.info('[VideoStreamApi] qn=' + tryQn + ' 请求可变速流失败: ' + String(e));
+    }
+  }
+  return null;
+}
+
+// ===== PGC 番剧播放地址 =====
+/**
+ * 获取番剧单集播放地址（PGC）
+ *
+ * 仅请求官方 PGC playurl 接口，权限由服务端判定：
+ * - 无权限 / 未购买 / 非大会员时，服务端不返回 dash/durl，并在 message 中说明；
+ *   此处原样抛出服务端提示，客户端不做任何绕过。
+ *
+ * @param epId  PGC 单集 ep_id
+ * @param cid   单集 cid
+ * @param qn    目标清晰度
+ */
+export async function getPgDashPlayUrl(epId: number, cid: number, qn: number): Promise<DashPlayUrlResult> {
+  let danmakuUrl: string = 'https://comment.bilibili.com/' + cid.toString() + '.xml';
+
+  let url: string = 'https://api.bilibili.com/pgc/player/web/playurl?'
+    + 'ep_id=' + epId.toString()
+    + '&cid=' + cid.toString()
+    + '&qn=' + qn.toString()
+    + '&fnval=4048'
+    + '&fourk=1'
+    + '&fnver=0'
+    + '&platform=pc';
+
+  let resp: ApiResponse = await httpGet(url, { logTag: '[VideoStreamApi-PGC]' });
+  if (resp.code !== 0) {
+    throw new Error('获取番剧播放地址失败: code=' + resp.code + ' msg=' + resp.message);
+  }
+  if (!resp.data) {
+    throw new Error('获取番剧播放地址失败: data 为空');
+  }
+
+  let result: Record<string, Object> = resp.data as Record<string, Object>;
+
+  // 内层权限/错误标识：error_code / message / can_watch_reason
+  let innerCode: number = (result['code'] as number) ?? 0;
+  let errorCode: number = (result['error_code'] as number) ?? 0;
+  let innerMsg: string = (result['message'] as string) || '';
+  let watchReason: string = (result['can_watch_reason'] as string) || '';
+
+  let dashRaw: Record<string, Object> | undefined = result['dash'] as Record<string, Object>;
+  let durlRaw: Object[] = (result['durls'] as Object[]) || [];
+
+  if (!dashRaw && durlRaw.length === 0) {
+    // 服务端未下发任何可播流：典型场景为大会员专享 / 未购买 / 地区限制
+    let reason: string = innerMsg || watchReason || '当前账号无权限观看该集';
+    console.warn('[VideoStreamApi-PGC] 无可播流, innerCode=' + innerCode
+      + ' errorCode=' + errorCode + ' reason=' + reason);
+    throw new Error(reason);
+  }
+
+  if (innerCode !== 0 || errorCode !== 0) {
+    let reason: string = innerMsg || watchReason || '当前账号无权限观看该集';
+    console.warn('[VideoStreamApi-PGC] 接口返回受限, innerCode=' + innerCode
+      + ' errorCode=' + errorCode + ' reason=' + reason);
+    throw new Error(reason);
+  }
+
+  return parsePlayUrlData(result, cid, qn, danmakuUrl);
 }
